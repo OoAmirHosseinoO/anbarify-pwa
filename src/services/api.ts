@@ -22,7 +22,7 @@ import type {
 let authToken: string | null = null;
 let onUnauthorizedCallback: (() => void) | null = null;
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
 
 export function setAuthToken(token: string | null): void {
   authToken = token;
@@ -53,6 +53,7 @@ async function request<T>(
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: unknown;
     skipAuth?: boolean;
+    idempotencyKey?: string;
   } = {}
 ): Promise<T> {
   const url = `${API_BASE}${path}`;
@@ -64,6 +65,9 @@ async function request<T>(
   }
   if (!options.skipAuth && authToken) {
     headers.Authorization = `Bearer ${authToken}`;
+  }
+  if (options.idempotencyKey) {
+    headers['Idempotency-Key'] = options.idempotencyKey;
   }
 
   let response: Response;
@@ -178,22 +182,26 @@ export const api = {
   barcodeLogs: () =>
     request<{ logs: BarcodeMappingLog[]; genericParents: DrugItem[] }>('/api/barcodes/logs'),
 
-  mapBarcode: (payload: {
-    barcode: string;
-    mappingType: 'generic_parent' | 'standalone_brand';
-    targetDrugId?: string;
-    newBrand?: {
-      nameFa: string;
-      nameEn?: string;
-      category: ProductCategory;
-      warehouseId?: string;
-      unitPrice?: number;
-      shomarehGhafaseh?: string;
-    };
-  }) =>
+  mapBarcode: (
+    payload: {
+      barcode: string;
+      mappingType: 'generic_parent' | 'standalone_brand';
+      targetDrugId?: string;
+      newBrand?: {
+        nameFa: string;
+        nameEn?: string;
+        category: ProductCategory;
+        warehouseId?: string;
+        unitPrice?: number;
+        shomarehGhafaseh?: string;
+      };
+    },
+    idempotencyKey: string = crypto.randomUUID()
+  ) =>
     request<{ drug: DrugItem; log: BarcodeMappingLog }>('/api/barcodes/map', {
       method: 'POST',
       body: payload,
+      idempotencyKey,
     }),
 
   prescriptions: (params: { q?: string; type?: string; date?: string } = {}) => {
@@ -207,17 +215,21 @@ export const api = {
     );
   },
 
-  createPrescription: (payload: {
-    type: PrescriptionType;
-    patientName?: string;
-    paymentMethod: PaymentMethod;
-    discount?: number;
-    note?: string;
-    items: { drugId: string; quantity: number }[];
-  }) =>
+  createPrescription: (
+    payload: {
+      type: PrescriptionType;
+      patientName?: string;
+      paymentMethod: PaymentMethod;
+      discount?: number;
+      note?: string;
+      items: { drugId: string; quantity: number }[];
+    },
+    idempotencyKey: string = crypto.randomUUID()
+  ) =>
     request<{ prescription: Prescription }>('/api/prescriptions', {
       method: 'POST',
       body: payload,
+      idempotencyKey,
     }),
 
   stocktakingSessions: () =>
@@ -229,34 +241,43 @@ export const api = {
       body: payload,
     }),
 
-  saveStocktakingCount: (sessionId: string, payload: { drugId: string; countedQty: number }) =>
+  saveStocktakingCount: (
+    sessionId: string,
+    payload: { drugId: string; countedQty: number },
+    idempotencyKey: string = crypto.randomUUID()
+  ) =>
     request<{ session: StocktakingSession }>(
       `/api/stocktaking/sessions/${encodeURIComponent(sessionId)}/count`,
       {
         method: 'POST',
         body: payload,
+        idempotencyKey,
       }
     ),
 
   factors: () => request<{ factors: PurchaseFactor[]; distributors: Distributor[] }>('/api/factors'),
 
-  createFactor: (payload: {
-    factorNumber: string;
-    distributorId: string;
-    invoiceDate: string;
-    dueDate: string;
-    items: {
-      drugId: string;
-      quantity: number;
-      qtAward: number;
-      buyPrice: number;
-      consumerPrice: number;
-      expirDate: string;
-    }[];
-  }) =>
+  createFactor: (
+    payload: {
+      factorNumber: string;
+      distributorId: string;
+      invoiceDate: string;
+      dueDate: string;
+      items: {
+        drugId: string;
+        quantity: number;
+        qtAward: number;
+        buyPrice: number;
+        consumerPrice: number;
+        expirDate: string;
+      }[];
+    },
+    idempotencyKey: string = crypto.randomUUID()
+  ) =>
     request<{ factor: PurchaseFactor }>('/api/factors', {
       method: 'POST',
       body: payload,
+      idempotencyKey,
     }),
 
   nearExpiryReport: (days = 90) =>
@@ -271,6 +292,11 @@ export const api = {
   salesByCategoryReport: () =>
     request<{ rows: CategorySalesRow[] }>('/api/reports/sales-by-category'),
 
-  sendRaw: (endpoint: string, method: 'POST' | 'PUT', payload: unknown) =>
-    request<unknown>(endpoint, { method, body: payload }),
+  sendRaw: (
+    endpoint: string,
+    method: 'POST' | 'PUT',
+    payload: unknown,
+    idempotencyKey: string = crypto.randomUUID()
+  ) =>
+    request<unknown>(endpoint, { method, body: payload, idempotencyKey }),
 };
