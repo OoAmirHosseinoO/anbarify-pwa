@@ -1,0 +1,6 @@
+{
+  "name": "انباری فای (Anbarify)",
+  "description": "سیستم هوشمند مدیریت داروخانه، ثبت نسخه آزاد (OTC)، کنترل موجودی انبارها، انبارگردانی، فاکتورهای خرید و گزارش‌گیری لحظه‌ای.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
